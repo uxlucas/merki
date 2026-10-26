@@ -26,7 +26,9 @@ ok('aria-labelledby only: role=img, not hidden, no empty aria-label', /role="img
 const sz = r(h(M.CalendarIcon, { size: '2rem', color: 'red', className: 'x' }));
 ok('size string, color attr, className appended', /width="2rem"/.test(sz) && /color="red"/.test(sz) && /class="merki merki-calendar x"/.test(sz), sz.slice(0, 300));
 const abs = r(h(M.CalendarIcon, { absoluteStrokeWidth: true, size: 32 }));
-ok('absoluteStrokeWidth: vector-effect on every shape', (abs.match(/vector-effect="non-scaling-stroke"/g) || []).length === 2, abs);
+const shapes = (abs.match(/<(path|rect|circle|line)\b/g) || []).length;
+const nonScaling = (abs.match(/vector-effect="non-scaling-stroke"/g) || []).length;
+ok(`absoluteStrokeWidth: vector-effect on every shape (${shapes})`, shapes > 0 && nonScaling === shapes, { shapes, nonScaling });
 const ov = r(h(M.CalendarIcon, { strokeWidth: 3 }));
 ok('strokeWidth cannot be overridden (by design)', /stroke-width="1.5"/.test(ov) && !/stroke-width="3"/.test(ov), ov.slice(0, 300));
 ok('displayName', M.CalendarIcon.displayName === 'CalendarIcon', M.CalendarIcon.displayName);

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,20 +27,60 @@ interface Result {
 const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
 for (const key of Object.keys(env)) if (/^npm_/i.test(key)) delete env[key];
 
-const quote = (arg: string) => (/^[\w@./:=^~+-]+$/.test(arg) ? arg : `"${arg}"`);
+const TIMEOUT_MS = 10 * 60_000;
 
-/** Runs through the shell so the npm/npx .cmd shims work on Windows; one string, quoted. */
-function run(command: string, args: string[], cwd: string): Run {
-  const result = spawnSync([command, ...args].map(quote).join(' '), { cwd, env, shell: true, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (result.error) return { ok: false, output: String(result.error) };
-  return { ok: result.status === 0, output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+function finish(label: string, result: SpawnSyncReturns<string>): Run {
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+    return { ok: false, output: `${output}\nTimed out after ${TIMEOUT_MS / 60_000} min: ${label}` };
+  }
+  if (result.error) return { ok: false, output: `${output}\n${String(result.error)}` };
+  return { ok: result.status === 0, output };
+}
+
+/** Node with an args array, no shell: nothing to quote or escape. */
+function exec(args: string[], cwd: string): Run {
+  const result = spawnSync(process.execPath, args, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 26, timeout: TIMEOUT_MS });
+  return finish(`node ${args.join(' ')}`, result);
+}
+
+// npm goes through the shell so its .cmd shim works on Windows. Args are ours (subcommands,
+// flags, temp paths); anything outside the plain set is double-quoted. `^` (cmd.exe's escape
+// character) is not in the plain set; `%` and `"` can't be made safe inside cmd.exe quotes,
+// so they are refused outright.
+const quote = (arg: string) => {
+  if (/["%]/.test(arg)) throw new Error(`Refusing to pass ${arg} through the shell`);
+  return /^[\w@./:=~+-]+$/.test(arg) ? arg : `"${arg}"`;
+};
+
+function npm(args: string[], cwd: string): Run {
+  const command = ['npm', ...args].map(quote).join(' ');
+  return finish(command, spawnSync(command, { cwd, env, shell: true, encoding: 'utf8', maxBuffer: 1 << 26, timeout: TIMEOUT_MS }));
 }
 
 /** A package's bin script, run with this Node, so no PATH or shim decides which copy runs. */
 function node(dir: string, pkg: string, binName: string, args: string[], cwd = dir): Run {
   const manifest = JSON.parse(readFileSync(join(dir, 'node_modules', pkg, 'package.json'), 'utf8')) as { bin: string | Record<string, string> };
   const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin[binName];
-  return run(process.execPath, [join(dir, 'node_modules', pkg, bin), ...args], cwd);
+  return exec([join(dir, 'node_modules', pkg, bin), ...args], cwd);
+}
+
+const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
+
+/** publint --strict fails on errors and warnings; suggestions pass but are shown. */
+function publint(tgz: string) {
+  const result = node(ROOT, 'publint', 'publint', ['--strict', tgz], ROOT);
+  const sections: Record<string, string[]> = {};
+  let current = '';
+  for (const line of stripAnsi(result.output).split(/\r?\n/)) {
+    const header = /^(Suggestions|Warnings|Errors):\s*$/.exec(line);
+    if (header) current = header[1];
+    else if (current && /^\d+\. /.test(line)) (sections[current] ??= []).push(line.replace(/^\d+\. /, ''));
+  }
+  const ok = result.ok && !sections.Warnings && !sections.Errors;
+  const suggestions = sections.Suggestions ?? [];
+  const detail = suggestions.length ? `${suggestions.length} suggestion(s): ${suggestions.join(' | ')}` : 'no suggestions';
+  record('publint --strict (errors and warnings fail)', ok, ok ? detail : tail(result.output));
 }
 
 const tail = (output: string, lines = 25) => output.trimEnd().split(/\r?\n/).slice(-lines).join('\n');
@@ -61,7 +101,7 @@ function tool(name: string, result: Run, expect?: RegExp) {
 
 /** A fixture script step: it prints its own PASS/FAIL lines, which are echoed indented. */
 function check(name: string, dir: string, script: string) {
-  const result = run(process.execPath, [script], dir);
+  const result = exec([script], dir);
   const lines = result.output.split(/\r?\n/).filter((line) => /^(PASS|FAIL) /.test(line));
   record(name, result.ok && lines.length > 0, result.ok ? `${lines.length} checks` : lines.length ? '' : tail(result.output));
   for (const line of lines) console.log(`      ${line}`);
@@ -110,7 +150,7 @@ function consumer(work: string, name: string, tarball: string, dependencies: Rec
     devDependencies,
   };
   writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg, null, 2));
-  const install = run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], dir);
+  const install = npm(['install', '--no-audit', '--no-fund', '--loglevel=error'], dir);
   const versions = Object.keys({ ...dependencies, ...devDependencies }).map((dep) => {
     try {
       return `${dep}@${(JSON.parse(readFileSync(join(dir, 'node_modules', dep, 'package.json'), 'utf8')) as { version: string }).version}`;
@@ -126,14 +166,14 @@ function smoke(work: string) {
   // 1. Pack. prepack rebuilds the icons and the package, then copies README and LICENSE in.
   const packDir = join(work, 'pack');
   mkdirSync(packDir);
-  const pack = run('npm', ['pack', '--pack-destination', packDir], join(ROOT, 'packages/merki'));
+  const pack = npm(['pack', '--pack-destination', packDir], join(ROOT, 'packages/merki'));
   const tarball = readdirSync(packDir).find((file) => file.endsWith('.tgz'));
   record('npm pack packages/merki (prepack builds fresh)', pack.ok && Boolean(tarball), pack.ok && tarball ? tarball : tail(pack.output));
   if (!tarball) return;
   const tgz = join(packDir, tarball);
 
   // 2. Package linters on the tarball itself.
-  tool('publint --strict', node(ROOT, 'publint', 'publint', ['--strict', tgz], ROOT), /All good!|Suggestions:/);
+  publint(tgz);
   tool('attw (are the types wrong)', node(ROOT, '@arethetypeswrong/cli', 'attw', [tgz], ROOT), /No problems found/);
 
   // 3. React 19 consumer: every check.
