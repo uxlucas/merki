@@ -21,9 +21,11 @@
     "zip": "npm run build:icons && tsx scripts/zip.ts",
     "coverage": "tsx scripts/coverage.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "smoke:package": "tsx scripts/package-smoke.ts"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@resvg/resvg-js": "2.6.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -34,6 +36,7 @@
     "esbuild": "^0.25.12",
     "fflate": "0.8.3",
     "jsdom": "^26.1.0",
+    "publint": "0.3.25",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "svg-path-bbox": "^2.1.0",

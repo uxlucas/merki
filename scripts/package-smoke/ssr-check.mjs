@@ -1,0 +1,34 @@
+// React SSR of every icon from the ESM entry, with the accessibility contract.
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createRequire } from 'node:module';
+import * as M from 'merki-icons';
+import { componentName, iconEntries, ok, report, svgNames } from './icons.mjs';
+
+const r = (el) => renderToStaticMarkup(el);
+const icons = iconEntries(M);
+console.log('react', createRequire(import.meta.url)('react/package.json').version);
+ok(`icon exports = svg files in the tarball (${svgNames.length})`, svgNames.length > 0 && icons.length === svgNames.length, icons.length);
+const missing = svgNames.filter((n) => typeof M[componentName(n)] !== 'object');
+ok('every svg file has a matching *Icon export', missing.length === 0, missing.slice(0, 5));
+const bad = icons.filter(([, I]) => !/^<svg[^>]*viewBox="0 0 16 16"/.test(r(h(I))));
+ok('every icon renders an svg with viewBox 0 0 16 16', bad.length === 0, bad.map(([k]) => k).slice(0, 5));
+const dflt = r(h(M.CalendarIcon));
+ok('default: aria-hidden + focusable=false, no role', /aria-hidden="true"/.test(dflt) && /focusable="false"/.test(dflt) && !/role=/.test(dflt), dflt.slice(0, 300));
+ok('default: 16px, stroke-width 1.5, currentColor', /width="16"/.test(dflt) && /stroke-width="1.5"/.test(dflt) && /stroke="currentColor"/.test(dflt), dflt.slice(0, 300));
+ok('default: class merki merki-calendar', /class="merki merki-calendar"/.test(dflt), dflt.slice(0, 200));
+const t = r(h(M.CalendarIcon, { title: 'Due date' }));
+ok('title: role=img + aria-label + <title>, not hidden', /role="img"/.test(t) && /aria-label="Due date"/.test(t) && /<title>Due date<\/title>/.test(t) && !/aria-hidden/.test(t), t.slice(0, 300));
+const al = r(h(M.CalendarIcon, { 'aria-label': 'Due' }));
+ok('aria-label only: role=img, not hidden', /role="img"/.test(al) && /aria-label="Due"/.test(al) && !/aria-hidden/.test(al), al.slice(0, 300));
+const lb = r(h(M.CalendarIcon, { 'aria-labelledby': 'x' }));
+ok('aria-labelledby only: role=img, not hidden, no empty aria-label', /role="img"/.test(lb) && /aria-labelledby="x"/.test(lb) && !/aria-hidden/.test(lb) && !/aria-label=""/.test(lb), lb.slice(0, 300));
+const sz = r(h(M.CalendarIcon, { size: '2rem', color: 'red', className: 'x' }));
+ok('size string, color attr, className appended', /width="2rem"/.test(sz) && /color="red"/.test(sz) && /class="merki merki-calendar x"/.test(sz), sz.slice(0, 300));
+const abs = r(h(M.CalendarIcon, { absoluteStrokeWidth: true, size: 32 }));
+ok('absoluteStrokeWidth: vector-effect on every shape', (abs.match(/vector-effect="non-scaling-stroke"/g) || []).length === 2, abs);
+const ov = r(h(M.CalendarIcon, { strokeWidth: 3 }));
+ok('strokeWidth cannot be overridden (by design)', /stroke-width="1.5"/.test(ov) && !/stroke-width="3"/.test(ov), ov.slice(0, 300));
+ok('displayName', M.CalendarIcon.displayName === 'CalendarIcon', M.CalendarIcon.displayName);
+ok('forwardRef component', typeof M.CalendarIcon === 'object' && String(M.CalendarIcon.$$typeof).includes('forward_ref'), String(M.CalendarIcon.$$typeof));
+report();
