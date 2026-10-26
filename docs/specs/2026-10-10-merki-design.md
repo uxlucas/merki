@@ -123,7 +123,7 @@ merki/
 ## 5. Package and React API
 
 One package, **`merki-icons`** (npm blocked plain `merki` as too similar to `merge`/`mri`):
-- main export: React components. ESM-only, `sideEffects: false`, tree-shakeable. Peer dependency `react >= 18`.
+- main export: React components. Ships ESM and CommonJS builds, one file per icon in each; `sideEffects: false`, tree-shakeable. Peer dependency `react >= 18`. (Changed 2026-10-26: 1.0.0 was ESM-only, and the consumer audit after 1.0 found that Jest and TypeScript with `moduleResolution: "node"` could not load it. 1.0.1 adds the CommonJS build.)
 - `merki-icons/svg/<name>.svg`: raw optimized SVGs, for non-React users.
 - Each GitHub release also attaches a zip of the SVGs.
 

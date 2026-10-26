@@ -12,7 +12,7 @@ function Install() {
       <CodeBlock label="pnpm" code="pnpm add merki-icons" />
       <CodeBlock label="yarn" code="yarn add merki-icons" />
       <CodeBlock label="bun" code="bun add merki-icons" />
-      <p>It needs React 18 or newer. It's ESM only and tree-shakeable, so you ship only the icons you import.</p>
+      <p>It needs React 18 or newer. It works with both import and require, and it's tree-shakeable, so you ship only the icons you import.</p>
     </>
   );
 }

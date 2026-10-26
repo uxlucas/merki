@@ -2,6 +2,14 @@
 
 Merki follows SemVer: an added or redrawn icon is a minor release (a redraw gets a line saying it looks different), a renamed or removed icon is a major one.
 
+## 1.0.1 (2026-10-26)
+
+### Fixed
+
+- The package now ships a CommonJS build next to the ESM one, so `require('merki-icons')` and Jest with its default config work.
+- TypeScript with `moduleResolution: "node"` now finds the types.
+- `merki-icons/package.json` is exported.
+
 ## 1.0.0 (2026-10-13)
 
 The first public release.

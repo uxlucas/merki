@@ -17,6 +17,7 @@ For any release that adds or redraws icons. Lucas does this pass in `/lab` (`npm
 ## Release steps
 
 - [ ] `npm run lint:icons`, `npm run build`, `npm run typecheck` and `npm test` all pass.
+- [ ] `npm run smoke:package` passes: it packs the package and tests the tarball in React 18 and 19 consumer apps (CI runs it too). Next.js is not covered; check it by hand when the build setup changes.
 - [ ] Version bumped in `packages/merki/package.json`, `CHANGELOG.md` updated, tag `vX.Y.Z` created.
 - [ ] Lucas runs `npm publish` from `packages/merki` (his account, 2FA). It runs `prepack`: a fresh build, with the root `README.md` and `LICENSE` copied in.
 - [ ] GitHub release created with the SVG zip attached: run `npm run zip` and attach `release/merki-icons-svg-<version>.zip`.
